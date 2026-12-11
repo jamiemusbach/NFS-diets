@@ -1,0 +1,80 @@
+---
+title: "Bering-map-SNP-Bogo"
+output: github_document
+author: "jamie musbach"
+date: "2026-12-11"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## GitHub Documents
+
+This is an R Markdown format used for publishing markdown documents to GitHub. When you click the **Knit** button all R code chunks are run and a markdown file (.md) suitable for publishing to GitHub is generated.
+
+
+```{r load packages}
+library(tidyverse)
+library(sf)
+library(marmap)
+```
+
+Map in 2027 AMSS poster 
+```{r map of Bering with St. Paul and Bogo labeled from Jamie}
+# make a map of the Bering Sea with Bogoslof and St. Paul Island labeled 
+
+# create base/bathy maps
+# make sure the base map / bathy is created with the advanced sf library 
+sf_use_s2(TRUE)
+
+# need to use world not world2hires cause that one is hella old and doesn't plot correctly
+bs_map <- maps::map("world", regions = c("USA:Alaska", "Russia"), 
+                    fill = TRUE, plot = FALSE, wrap = c(0, 360)) %>%
+  st_as_sf(crs = 4326) 
+
+# Use bounding box, have to add 360 to the bbox coords
+# xmin = 185 (-175), xmax = 202 (-155)
+bbox_360 <- st_bbox(c(xmin = 180, xmax = 210, ymin = 50, ymax = 68), 
+                    crs = st_crs(bs_map))
+
+# crop 
+# Using st_make_valid helps w/ messy polys
+bs_base <- bs_map %>% 
+  st_make_valid() %>% 
+  st_intersection(st_as_sfc(bbox_360)) %>%
+  st_shift_longitude()
+
+bs_croppedUTM <- bs_base %>%
+  st_transform(crs = 32602) # Move to UTM Zone 2N
+
+
+#location coordinates 
+location_data <- data.frame(
+  site = c("St. Paul", "Bogoslof"),
+  longitude = c(189.71, 191.96),
+  latitude = c(57.125, 53.93),
+  name=c("St. Paul Island", "Bogoslof Island")
+)
+
+
+# here is where you use the mpa data
+BSmap <- ggplot() +
+# if you have a sf object than you can use the geom_sf to add it to the plot (like data)  #  geom_sf(catch.sf, mapping = aes())+
+  geom_sf(data = bs_base, fill = "gray", color = "black", inherit.aes = F) +# bathymetry here, remove if you dont want
+  # use the 360 coords for longitude (so -150 + 360) this is because the world gets funky
+  # in the bering sea because of the international date line. coords "start over"
+  # here you can limit the extent of the what you want shown in the plot. However you can also 
+  # limit the extent of the bbox (above L16) to limit the land extent. 
+  coord_sf(xlim = c(180, 205), ylim = c(50, 65), expand = F) +
+  labs(x = "Longitude", y = "Latitude") +
+  theme_bw() +
+  geom_point(data = location_data, aes(x = longitude, y = latitude), 
+             color = "black", size = 3, shape = 16) +
+  geom_text(data = location_data, aes(x = longitude, y = latitude, label = name), vjust = -0.7, hjust = 1)
+
+print(BSmap)
+
+ggsave("pdf_outputs/map_labeled_1.png", width = 10, height = 4)
+
+```
