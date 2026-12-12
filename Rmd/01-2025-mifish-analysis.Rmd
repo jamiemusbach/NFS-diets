@@ -934,9 +934,221 @@ filtered_df %>%
     x = "sample", 
     y = "proportion of reads"
   ) +
-  scale_fill_manual(values = pub_colors)
+  scale_fill_manual(values = pub_colors) 
 
 ggsave("pdf_outputs/2025_stpaul_filtered_readProp.png", width = 10, height = 4)
+```
+```{r plot-using-rookery-info and Jamie making adjustments to figure- merge replicates and delete duplicate samples}
+# deal with the duplicate samples from scats
+filtered_df_nodups <- filtered_df %>%
+  ungroup() %>%
+  select(ablg, alternative_ID, taxon, source, location3, taxon_reads, replicate) %>%
+  unique() %>%
+  mutate(
+    sample_id = if_else(
+      str_detect(alternative_ID, "^NFS"),
+      str_remove(alternative_ID, "[A-Za-z]$"),
+      alternative_ID
+    )
+  ) %>%
+  select(-alternative_ID, -ablg) # assuming the sample_id is unique to each physical sample.
+
+
+
+#merge replicates 
+
+plot_data <- filtered_df_nodups %>%
+  # Step 1: Convert raw reads to proportions within each individual replicate
+  group_by(location3, sample_id, replicate) %>%
+  mutate(Rel_Abund = taxon_reads / sum(taxon_reads)) %>%
+  ungroup() %>%
+  
+  # Step 2: Average the proportions across replicates for each sample & taxon
+  group_by(location3, sample_id, taxon) %>%
+  summarise(Mean_Abund = mean(Rel_Abund), .groups = "drop") %>%
+  
+  # Step 3: Re-normalize to ensure the sum per Sample_ID equals 1.00
+  group_by(location3, sample_id) %>%
+  mutate(Final_Prop = Mean_Abund / sum(Mean_Abund)) %>%
+  ungroup()
+
+
+plot_data %>%
+  ggplot(aes(x = sample_id, y = Final_Prop, fill = taxon)) +
+    geom_bar(stat = "identity") +
+  facet_grid(cols = vars(location3), space = "free", scales = "free") + 
+  theme_classic() +
+    theme(
+      legend.key.size = unit(0.3, "cm"),
+      axis.text.x = element_blank(),
+      axis.title.x = element_text(margin = margin(t = 10)),
+      axis.ticks.x = element_blank())  +
+  labs(
+    fill = "Taxon",
+    title = "",
+    x = "Sample", 
+    y = "Proportion of Reads"
+  ) +
+  scale_fill_manual(values = pub_colors) 
+ 
+ 
+  
+
+ggsave("pdf_outputs/2025_stpaul_filtered_readPropoutof1.png", width = 10, height = 4)
+```
+
+AMSS figure 2
+```{r look-at-fecal-loops only Jamie, trying to merge replicates for fecal loops}
+
+#merge replicates 
+
+plot_data_loop <- filtered_df_nodups %>%
+  # Step 1: Convert raw reads to proportions within each individual replicate
+  group_by(source, sample_id, replicate) %>%
+  mutate(Rel_Abund = taxon_reads / sum(taxon_reads)) %>%
+  ungroup() %>%
+  
+  # Step 2: Average the proportions across replicates for each sample & taxon
+  group_by(source, sample_id, taxon) %>%
+  summarise(Mean_Abund = mean(Rel_Abund), .groups = "drop") %>%
+  
+  # Step 3: Re-normalize to ensure the sum per Sample_ID equals 1.00
+  group_by(source, sample_id) %>%
+  mutate(Final_Prop = Mean_Abund / sum(Mean_Abund)) %>%
+  ungroup()
+
+common_name <- c(
+  "Oncorhynchus keta" = "chum salmon",
+  "Clupea pallasii" = "herring",
+  "Gadus chalcogrammus" = "pollock",
+  "Zaprora silenus" = "prowfish",
+  "Anoplopoma fimbria" = "sablefish",
+  "Oncorhynchus tshawytscha" = "king salmon",
+  "Pleurogrammus monopterygius" = "Atka mackerel"
+)
+
+
+plot_data_loop %>%
+  filter(source == "fecal loop") %>% 
+  ggplot(aes(x = sample_id, y = Final_Prop, fill = taxon)) +
+    geom_bar(stat = "identity") +
+    theme_bw() +
+    theme(
+      legend.key.size = unit(0.3, "cm"),
+      #axis.text.x = element_blank(),
+      axis.title.x = element_text(margin = margin(t = 10))
+    )  +
+  labs(
+    fill = "Taxon",
+    title = "",
+    x = "Sample", 
+    y = "Proportion of Reads",
+  ) +
+  scale_fill_manual(values = pub_colors, labels= common_name) 
+
+ggsave("pdf_outputs/2025_stpaul_filtered_readProp_fecalloop_merge4.png", width = 10, height = 4)
+
+
+```
+
+AMSS figure 2- now seeing if the fecal loops show each rookery... only Vostochni
+```{r look-at-fecal-loops only Jamie, trying to merge replicates for fecal loops}
+
+#merge replicates 
+
+plot_data_loop2 <- filtered_df_nodups %>%
+  # Step 1: Convert raw reads to proportions within each individual replicate
+  group_by(source, sample_id, replicate) %>%
+  mutate(Rel_Abund = taxon_reads / sum(taxon_reads)) %>%
+  ungroup() %>%
+  
+  # Step 2: Average the proportions across replicates for each sample & taxon
+  group_by(source, sample_id, taxon, location3) %>%
+  summarise(Mean_Abund = mean(Rel_Abund), .groups = "drop") %>%
+  
+  # Step 3: Re-normalize to ensure the sum per Sample_ID equals 1.00
+  group_by(source, sample_id) %>%
+  mutate(Final_Prop = Mean_Abund / sum(Mean_Abund)) %>%
+  ungroup()
+
+common_name <- c(
+  "Oncorhynchus keta" = "chum salmon",
+  "Clupea pallasii" = "herring",
+  "Gadus chalcogrammus" = "pollock",
+  "Zaprora silenus" = "prowfish",
+  "Anoplopoma fimbria" = "sablefish",
+  "Oncorhynchus tshawytscha" = "king salmon",
+  "Pleurogrammus monopterygius" = "Atka mackerel"
+)
+
+
+plot_data_loop2 %>%
+  filter(source == "fecal loop") %>% 
+  ggplot(aes(x = sample_id, y = Final_Prop, fill = taxon)) +
+    geom_bar(stat = "identity") +
+    facet_grid(cols = vars(location3), space = "free", scales = "free") + 
+  theme_bw() +
+    theme(
+      legend.key.size = unit(0.3, "cm"),
+      axis.text.x = element_text(angle = 45, size = 8, hjust = 1, vjust = 1),
+      axis.title.x = element_text(margin = margin(t = 10))
+    )  +
+  labs(
+    fill = "Taxon",
+    title = "",
+    x = "Sample", 
+    y = "Proportion of Reads",
+  ) +
+  scale_fill_manual(values = pub_colors, labels= common_name) 
+
+ggsave("pdf_outputs/2025_stpaul_filtered_readProp_fecalloop_merge5.png", width = 10, height = 4)
+
+
+```
+
+
+
+
+
+
+
+
+
+
+```{r Jamie changing the filtering depth}
+# what is 1500 reads of pronghorn doing in one sample?
+# ringed seal?
+# gray whale?
+filtered_df_2 <- clean_df_readDepth_filtered %>%
+  filter(prop_taxon > 0.01) %>% # must be great than 1% of reads
+  filter(!taxon %in% c("Antilocapra americana", "Pusa", "Phocoenoides dalli", "Eschrichtius robustus", "Perciformes", "Gadidae", "Hexagrammos decagrammus", "Hexagrammos"))
+
+```
+
+
+```{r plot-using-rookery-info and Jamie making adjustments to figure}
+filtered_df_2 %>%
+  ggplot(aes(x = ablg, y = prop_taxon, fill = reorder(taxon, -prop_taxon))) +
+    geom_bar(stat = "identity") +
+  facet_grid(cols = vars(location3), space = "free", scales = "free") + 
+  theme_classic() +
+    theme(
+      legend.key.size = unit(0.3, "cm"),
+      axis.text.x = element_blank(),
+      axis.title.x = element_text(margin = margin(t = 10)),
+      axis.ticks.x = element_blank())  +
+  labs(
+    fill = "Taxon",
+    title = "",
+    x = "Sample", 
+    y = "Proportion of Reads"
+  ) +
+  scale_fill_manual(values = pub_colors) 
+ 
+ 
+  
+
+ggsave("pdf_outputs/2025_stpaul_filtered_readProp_X3.png", width = 10, height = 4)
 ```
 
 
@@ -990,6 +1202,73 @@ ggsave("pdf_outputs/2025_stpaul_filtered_readProp_source.png", width = 10, heigh
 
 ```
 
+```{r look-at-fecal-loops only Jamie}
+library(paletteer)
+
+filtered_df %>%
+  filter(source == "fecal loop") %>% 
+  ggplot(aes(x = ablg, y = prop_taxon, fill = reorder(taxon, -prop_taxon))) +
+    geom_bar(stat = "identity") +
+    facet_grid(rows = vars(replicate), cols = vars(source), space = "free", scales = "free") +
+    theme_bw() +
+    theme(
+      legend.key.size = unit(0.3, "cm"),
+      axis.text.x = element_blank(),
+      axis.title.x = element_text(margin = margin(t = 10))
+    )  +
+  labs(
+    fill = "Taxon",
+    title = "",
+    x = "Sample", 
+    y = "Proportion of Reads"
+  ) +
+  scale_fill_paletteer_d("jcolors::pal7")
+
+ggsave("pdf_outputs/2025_stpaul_filtered_readProp_fecalloop_3.png", width = 10, height = 4)
+
+
+```
+
+
+```{r look-at-fecal-loops only Jamie, trying to merge replicates}
+library(paletteer)
+
+common_name <- c(
+  "Oncorhynchus keta" = "chum salmon",
+  "Clupea pallasii" = "herring",
+  "Gadus chalcogrammus" = "pollock",
+  "Zaprora silenus" = "prowfish",
+  "Anoplopoma fimbria" = "sablefish",
+  "Oncorhynchus tshawytscha" = "king salmon",
+  "Pleurogrammus monopterygius" = "Atka mackerel"
+)
+
+
+filtered_df %>%
+  filter(source == "fecal loop") %>% 
+  ggplot(aes(x = ablg, y = prop_taxon, fill = reorder(taxon, -prop_taxon))) +
+    geom_bar(stat = "identity") +
+    theme_bw() +
+    theme(
+      legend.key.size = unit(0.3, "cm"),
+      axis.text.x = element_blank(),
+      axis.title.x = element_text(margin = margin(t = 10))
+    )  +
+  labs(
+    fill = "Taxon",
+    title = "",
+    x = "Sample", 
+    y = "Proportion of Reads",
+  ) +
+  scale_fill_paletteer_d(palette = "jcolors::pal7",labels = common_name)
+
+ggsave("pdf_outputs/2025_stpaul_filtered_readProp_fecalloop_7.png", width = 10, height = 4)
+
+
+```
+
+
+
 ```{r top-species}
 # deal with the duplicate samples from scats
 filtered_df %>%
@@ -1015,19 +1294,29 @@ filtered_df %>%
 Seems like a reasonable place to pause the analysis for now and share with Jamie, Tonya, and Katie.
 
 
+```{r using csv to graph fecal loops for SNP}
+# deal with the duplicate samples from scats
+SNP_data <- (read.csv("csv_outputs/2025_prib_filtered_taxon_FO.csv"))
+
+SNP_data %>%
+  ggplot(aes(x = ablg, y = prop_taxon, fill = reorder(taxon, -prop_taxon))) +
+    geom_bar(stat = "identity") +
+    facet_grid(cols = vars(source("fecal loop")), space = "free", scales = "free") +
+    theme_bw() +
+    theme(
+      legend.key.size = unit(0.3, "cm"),
+      axis.text.x = element_text(angle = 90, hjust = 0.9),
+      axis.title.x = element_text(margin = margin(t = 10))
+    )  +
+  labs(
+    fill = "taxon",
+    title = "2025 St. Paul NFS diets, fecal loops vs. scats",
+    x = "sample", 
+    y = "proportion of reads"
+  ) +
+  scale_fill_manual(values = pub_colors)
+
+ggsave("pdf_outputs/2025_stpaul_filtered_readProp_fecalloops_1.png", width = 10, height = 4)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+```
