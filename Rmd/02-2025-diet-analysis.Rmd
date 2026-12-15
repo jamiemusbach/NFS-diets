@@ -643,6 +643,50 @@ clean_df_filtered %>%
 ggsave("pdf_outputs/2025_stPaul_readDepths.png", width = 8, height = 4)
 ```
 
+Dig into the 1000 read depth minimum per sample:
+```{r}
+samples_to_remove %>%
+  filter(total_reads > 100) %>%
+  ggplot(aes(x = ablg, y = taxon_reads, fill = taxon)) +
+  geom_bar(stat = "identity") +
+  facet_grid(rows = vars(replicate)) +
+  theme_minimal() +
+  theme(
+    #legend.position = "none",
+    axis.text.x = element_text(angle = 90)
+  ) 
+  
+
+
+```
+One question is whether the low read depth samples "look" different than the samples with >1000 reads?
+i.e., are they acting more like negative controls or do we have confidence in the prey items that are detected?
+
+```{r}
+clean_df_readDepth_filtered %>%
+  mutate(sampleDepth = ">1000 reads") %>%
+  bind_rows(samples_to_remove) %>%
+  mutate(sampleDepth = ifelse(is.na(sampleDepth), "<1000 reads", sampleDepth)) %>%
+  ggplot(aes(x = ablg, y = prop_taxon, fill = taxon)) +
+  geom_bar(stat = "identity") +
+  facet_grid(rows = vars(replicate), cols = vars(sampleDepth), space = "free", scales = "free_x") +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(angle = 90)
+  ) 
+
+```
+
+Which taxa are in the PCR blanks?
+```{r}
+reads_per_type_ASV %>%
+  filter(sample_type == "pcr_blank") %>%
+  left_join(., taxonomy)
+
+```
+
+
 
 ```{r}
 clean_df_readDepth_filtered %>%
@@ -1025,7 +1069,7 @@ uniq_scat_sample_df %>%
   scale_y_continuous(expand = c(0,0)) +
   guides(fill = guide_legend(nrow = 4))
 
-ggsave("pdf_outputs/2025_stpaul_filtered_readProp_complex.png", width = 8, height = 5)
+ggsave("pdf_outputs/2025_stpaul_filtered_readProp_complex.pdf", width = 8, height = 5)
 
 ```
 
@@ -1092,7 +1136,7 @@ hp_grps <- hp_w_dna %>%
   unique() %>%
   mutate(analysis = "hard_parts") 
 
-uniq_scat_sample_df %>%
+sampleTracking <- uniq_scat_sample_df %>%
   select(region, scat_id) %>%
   unique() %>%
   full_join(., hp_grps) %>%
@@ -1103,7 +1147,9 @@ uniq_scat_sample_df %>%
   rename(hp_analysis = keep) %>%
   mutate(hp_notes = ifelse(hp_analysis == "Exclude", firstgroupname, NA)) %>%
   select(-firstgroupname) %>%
-  unique() %>%
+  unique() 
+
+sampleTracking %>%
   write_csv("csv_outputs/2025_stPaul_sampleTracking.csv")
   
 
@@ -1206,10 +1252,156 @@ uniq_scat_sample_df %>%
   separate(scat_id, into = c("rookery", "sample"))
 ```
 
+
+
+### For ESR noteworthy 2026 ###
+
+Katie Luxa and I went back-and-forth on integrating the metabarcoding and hard parts data.  
+Here's the text of an email from Katie that will allow us to keep track of the changes made to data from this analysis:
+
+
+From Katie (10/21/2026):
+
+
+I made a version of the hard parts file that only includes samples (and prey records) to be included in the ESR Noteworthy. I added your unique DNA sample names, too. 
+This file is:
+
+```{r}
+kt_samples <- readxl::read_xlsx("../data/NFS Diet 2025 for ESR Note.xlsx") %>%
+  rename(predator_species = species...1) # katie's file has two column headers named species
+
+# which samples were dropped?
+kt_samples %>%
+  filter(keep != "Keep")
+
+# ok, all of the samples retained in that spreadsheet say "keep."
+
+```
+
+
+Using this list, I corrected hard parts FO in the "both methods" file you shared. n_scats for East is now 22, not 24 (I think you included the two scats from the board) 
+and n_scats for English Bay is 12, not 11. This adds in the Teleostei-only sample which had DNA results.
+This file is:
+
+```{r}
+corrected_fo_df <- read_csv("../data/2025_stPaul_FO_both_methods_rev.csv")
+```
+
+
+Lastly, I added a method column to your "sample tracking" file so we can see which methods (dna, hp, both, or neither) triggered the inclusion of the sample in this dataset. In the end, we should have:
+
+East: 21 scats with results from both methods, 1 scat with DNA only (no hard parts), and 1 scat with hard parts only (no DNA)
+English Bay: 12 scats with results from both methods (one of these is only Teleostei), and 1 scat with DNA only (no hard parts)
+
+
 Katie made some edits to help sort through any confusion with the number of samples and has included them here:
 ```{r}
 checks <- read_csv("../data/hard_parts/2025_stPaul_sampleTracking_rev.csv")
 
+# what about samples that were dropped based on the sample tracking?
+# compare with the file that I sent Katie before she revised it
+removed_samples <- sampleTracking %>%
+  anti_join(., checks)
+
+removed_samples$scat_id
+```
+Ok, so these are the two samples that Katie excluded from the DNA analysis for the ESR noteworthy.
+
+Assuming I remove those from the dataframe I was working with for the FO plot, I should get something identical (?) to what Katie generated.
+
+```{r using-code-from-above-for-FO-excluding-two-samples}
+n_hp_scats_complex <- hp_w_dna %>%
+  filter(keep != "Exclude") %>%
+  # new addition: remove two samples per Katie's modifications
+  filter(!scat_id %in% c(removed_samples$scat_id)) %>%
+  select(complex, scat_id) %>%
+  unique() %>%
+  group_by(complex) %>%
+  tally(name = "n_scats_complex")
+  
+  
+hp_fo_df <- hp_w_dna %>%
+  filter(keep != "Exclude") %>%
+  select(scat_id, complex, common_name, firstgroupname, secondgroupname) %>%
+  group_by(complex, common_name) %>%
+  tally() %>%
+  left_join(., n_hp_scats_complex) %>%
+  mutate(freq = n/n_scats_complex, type = "hard_parts") %>%
+  rename(region = complex) %>%
+  mutate(region = ifelse(region == "East", "SP East", "SP English Bay")) %>%
+  rename(n_scats_region = n_scats_complex)
+  
+# combine dna and hard parts
+tmp2 <- dna_fo_df %>%
+  bind_rows(hp_fo_df) %>%
+  filter(common_name != "Polychaeta") %>%
+  mutate(sp_grp = case_when(
+    common_name == "Pacific herring" ~ 1,
+    common_name == "Walleye pollock" ~ 2,
+    common_name == "unid. gadid" ~ 3,
+    common_name == "Prowfish" ~ 4,
+    common_name == "Salmon sp." ~ 5,
+    common_name == "Chum salmon" ~ 5,
+    common_name == "Chinook salmon" ~ 5,
+    common_name == "Pink salmon" ~ 5,
+    common_name == "Sockeye salmon" ~ 5,
+    common_name == "Kelp greenling" ~ 6,
+    common_name == "Greenling sp." ~ 6,
+    common_name == "Sablefish" ~ 7,
+    common_name == "Atka mackerel or sablefish" ~ 7,
+    .default = 8
+    
+  )
+  )
+
+tmp2 %>%
+  ggplot(aes(x = freq, y = reorder(common_name, -sp_grp), fill = type)) +
+  geom_bar(stat = "identity", position = position_dodge2(preserve = "single")) +
+  facet_grid(cols = vars(region), scales = "free", space = "free") +
+  theme_bw() +
+  labs(
+    x = "Frequency of occurrence (%)",
+    y = "",
+    title = "Northern Fur Seal diet analysis:\nhard parts & DNA metabarcoding",
+    fill = "method"
+  ) +
+  theme(
+    axis.text.y = element_text(vjust = 0.5),
+    axis.title.x = element_text(margin = margin(t = 5))
+  ) +
+  scale_x_continuous(expand = c(0,0), limits = c(0,1), labels = c(0, 0.25, 0.5, 0.75, 1.0)) +
+  scale_fill_manual(values = c("cornflowerblue","navyblue"))
+
+#ggsave("pdf_outputs/2025_stpaul_filtered_FO_comparison.png", width = 6.5, height = 4.5)
+
+```
+That wasn't sufficient to recreate the plot that Katie produced for the ESR.
+
+For example, "bony fish" was still included for hard parts.
+```{r beginning-with-katies-df}
+corrected_fo_df %>%
+  ggplot(aes(x = freq, y = reorder(common_name, -sp_grp), fill = type)) +
+  geom_bar(stat = "identity", position = position_dodge2(preserve = "single")) +
+  facet_grid(cols = vars(region), scales = "free", space = "free") +
+  theme_bw() +
+  labs(
+    x = "Frequency of occurrence (%)",
+    y = "",
+    title = "Northern Fur Seal diet analysis:\nhard parts & DNA metabarcoding",
+    fill = "method"
+  ) +
+  theme(
+    axis.text.y = element_text(vjust = 0.5),
+    axis.title.x = element_text(margin = margin(t = 5))
+  ) +
+  scale_x_continuous(expand = c(0,0), limits = c(0,1), labels = c(0, 0.25, 0.5, 0.75, 1.0)) +
+  scale_fill_manual(values = c("cornflowerblue","navyblue"))
+
+```
+Some of the labeling still isn't right. But the content and the number of samples should be.
+
+
+```{r}
 checks %>%
   group_by(method) %>%
   tally()
@@ -1218,6 +1410,6 @@ checks %>%
   mutate(complex = ifelse(str_detect(scat_id, "Zapadni"), "English Bay", "East")) %>%
   group_by(complex, method) %>%
   tally()
-
 ```
+
 
