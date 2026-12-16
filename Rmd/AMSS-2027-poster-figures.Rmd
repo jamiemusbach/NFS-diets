@@ -1,0 +1,97 @@
+---
+title: "AMSS-2027-poster-figures"
+author: jamie musbach
+date: "2026-12-15"
+output: github_document
+
+---
+
+
+AMSS 2027 poster focused mostly on St. Paul 2025 scat and fecal loop samples. For figure 2 the filtered_df is coming from 01-2025-mifish-analysis.Rmd and for figure 3 02-2025-diet-analysis.Rmd was used.   
+
+```{r load libraries}
+library(dplyr)
+library(ggplot2)
+```
+
+
+AMSS figure 2- Turns out some of the fecal loop samples have the same sample ID because they came from the same animal during tagging and recapturing. Tonya does not want these merged. 
+```{r looking at fecal loops only trying, recaptures need to be considered a seperate sample (right now initial samples and recapture samples have the same sample IDs)}
+
+#add Recap label to the nonunique sample_IDs since they are samples from recaptures
+filtered_df_test <- filtered_df %>% 
+  mutate(
+    name = case_when(
+      alternative_ID == "NFSG250ANY-9" & collection_day == "16" ~ "NFSG250ANY-9 Recap", 
+      alternative_ID == "NFSG411ANY-9" & collection_day == "17" ~ "NFSG411ANY-9 Recap",
+      alternative_ID == "NFSG413ANY-9" & collection_day == "16" ~ "NFSG413ANY-9 Recap",
+      alternative_ID == "NFSG415ANY-9" & collection_day == "16" ~ "NFSG415ANY-9 Recap",
+      alternative_ID == "NFSG418ANY-9" & collection_day == "20" ~ "NFSG418ANY-9 Recap",
+      .default = alternative_ID                                 # Keeps all other names as-is
+    )
+  )
+
+#merge replicates 
+
+plot_data_loop2 <- filtered_df_test %>%
+  # Step 1: Convert raw reads to proportions within each individual replicate
+  group_by(source, name, replicate) %>%
+  mutate(Rel_Abund = taxon_reads / sum(taxon_reads)) %>%
+  ungroup() %>%
+  
+  # Step 2: Average the proportions across replicates for each sample & taxon
+  group_by(source, name, taxon, location3, ablg) %>%
+  summarise(Mean_Abund = mean(Rel_Abund), .groups = "drop") %>%
+  
+  # Step 3: Re-normalize to ensure the sum per Sample_ID equals 1.00
+  group_by(source, name) %>%
+  mutate(Final_Prop = Mean_Abund / sum(Mean_Abund)) %>%
+  ungroup()
+
+
+
+
+
+common_name <- c(
+  "Oncorhynchus keta" = "chum salmon",
+  "Clupea pallasii" = "herring",
+  "Gadus chalcogrammus" = "pollock",
+  "Zaprora silenus" = "prowfish",
+  "Anoplopoma fimbria" = "sablefish",
+  "Oncorhynchus tshawytscha" = "king salmon",
+  "Pleurogrammus monopterygius" = "Atka mackerel"
+)
+
+
+plot_data_loop2 %>%
+  filter(source == "fecal loop") %>% 
+  ggplot(aes(x = name, y = Final_Prop, fill = taxon)) +
+    geom_bar(stat = "identity") +
+    facet_grid(cols = vars(location3), space = "free", scales = "free") + 
+  theme_bw() +
+    theme(
+      legend.key.size = unit(0.3, "cm"),
+      axis.text.x = element_text(angle = 45, size = 8, hjust = 1, vjust = 1),
+      axis.title.x = element_text(margin = margin(t = 10))
+    )  +
+  labs(
+    fill = "Taxon",
+    title = "",
+    x = "Sample", 
+    y = "Proportion of Reads",
+  ) +
+  scale_fill_manual(values = pub_colors, labels= common_name) 
+
+ggsave("pdf_outputs/2025_stpaul_filtered_readProp_fecalloop_byaltID_w_recap2.png", width = 8, height = 4)
+
+
+```
+
+
+AMSS figure 3
+```{r want a plot of %FO from hard parts and fecal loops (similar to ESR figure but by rookery instead of rookery complex}
+
+
+
+```
+
